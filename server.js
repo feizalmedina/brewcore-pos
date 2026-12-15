@@ -34,7 +34,7 @@ function createApp(dbPath = path.join(__dirname, 'db.json')) {
   });
 
   app.post('/api/orders', (req, res) => {
-    const { items, paymentMethod, cashPaid, customerName } = req.body;
+    const { items, paymentMethod, cashPaid, customerName, promoCode } = req.body;
     if (!items || !items.length) return res.status(400).json({ error: 'Keranjang kosong' });
 
     const db = loadDB();
@@ -50,8 +50,10 @@ function createApp(dbPath = path.join(__dirname, 'db.json')) {
       subtotal += menu.price * item.qty;
     }
 
-    const tax = Math.round(subtotal * 0.1);
-    const total = subtotal + tax;
+    const discount = (promoCode || '').trim().toUpperCase() === 'BREW10' ? Math.round(subtotal * 0.1) : 0;
+    const afterDiscount = subtotal - discount;
+    const tax = Math.round(afterDiscount * 0.1);
+    const total = afterDiscount + tax;
     if (paymentMethod === 'Cash' && Number(cashPaid) < total) {
       return res.status(400).json({ error: 'Uang tunai kurang dari total bayar' });
     }
@@ -60,7 +62,7 @@ function createApp(dbPath = path.join(__dirname, 'db.json')) {
     const detailedItems = items.map(item => {
       const menu = db.menus.find(m => m.id === item.id);
       menu.stock -= item.qty;
-      return { id: menu.id, name: menu.name, price: menu.price, qty: item.qty };
+      return { id: menu.id, name: menu.name, price: menu.price, qty: item.qty, note: (item.note || '').trim() };
     });
 
     const order = {
@@ -68,6 +70,7 @@ function createApp(dbPath = path.join(__dirname, 'db.json')) {
       customerName: (customerName || '').trim() || 'Walk-in Guest',
       items: detailedItems,
       subtotal,
+      discount,
       tax,
       total,
       paymentMethod: paymentMethod || 'QRIS',
@@ -81,6 +84,24 @@ function createApp(dbPath = path.join(__dirname, 'db.json')) {
     res.status(201).json(order);
   });
 
+
+  app.post('/api/menus', (req, res) => {
+    const { name, category, price, stock } = req.body;
+    if (!name || !price) return res.status(400).json({ error: 'Nama dan harga menu wajib diisi' });
+    const db = loadDB();
+    const nextId = db.menus.reduce((max, m) => Math.max(max, m.id), 0) + 1;
+    const newMenu = {
+      id: nextId,
+      name: name.trim(),
+      category: (category || 'Coffee').trim(),
+      price: Number(price),
+      stock: Number(stock || 15)
+    };
+    db.menus.push(newMenu);
+    saveDB(db);
+    res.status(201).json(newMenu);
+  });
+
   app.post('/api/menus/:id/restock', (req, res) => {
     const db = loadDB();
     const menu = db.menus.find(m => m.id === Number(req.params.id));
@@ -88,6 +109,26 @@ function createApp(dbPath = path.join(__dirname, 'db.json')) {
     menu.stock += Number(req.body.qty || 10);
     saveDB(db);
     res.json(menu);
+  });
+
+
+  app.patch('/api/menus/:id', (req, res) => {
+    const db = loadDB();
+    const menu = db.menus.find(m => m.id === Number(req.params.id));
+    if (!menu) return res.status(404).json({ error: 'Menu tidak ditemukan' });
+    if (req.body.price !== undefined) menu.price = Number(req.body.price);
+    if (req.body.name) menu.name = req.body.name.trim();
+    saveDB(db);
+    res.json(menu);
+  });
+
+  app.delete('/api/menus/:id', (req, res) => {
+    const db = loadDB();
+    const idx = db.menus.findIndex(m => m.id === Number(req.params.id));
+    if (idx === -1) return res.status(404).json({ error: 'Menu tidak ditemukan' });
+    db.menus.splice(idx, 1);
+    saveDB(db);
+    res.json({ ok: true });
   });
 
   return app;

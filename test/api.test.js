@@ -83,4 +83,29 @@ test('BrewCore POS — Alur Transaksi & Atomic Stock Validation', async (t) => {
     assert.equal(res.status, 200);
     assert.equal(updated.stock, 14); // Stok awal 4 + 10 = 14
   });
+
+  await t.test('5. Menambah menu baru lewat POST /api/menus dan menerapkan promo BREW10', async () => {
+    const mRes = await fetch(`${baseUrl}/api/menus`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Caramel Macchiato', category: 'Coffee', price: 30000, stock: 12 })
+    });
+    const menu = await mRes.json();
+    assert.equal(mRes.status, 201);
+    assert.equal(menu.name, 'Caramel Macchiato');
+
+    const oRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        paymentMethod: 'QRIS',
+        promoCode: 'BREW10',
+        items: [{ id: menu.id, qty: 1 }] // 30.000 - 3.000 diskon = 27.000 + 2.700 pajak = 29.700
+      })
+    });
+    const order = await oRes.json();
+    assert.equal(oRes.status, 201);
+    assert.equal(order.discount, 3000);
+    assert.equal(order.total, 29700);
+  });
 });
