@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrewCore POS — Coffee Shop Cashier & Inventory</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1c1917; --muted:#78716c; --accent:#92400e; --border:#e7e5e4; --danger:#dc2626; --ok:#15803d; }
+  * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,sans-serif; }
+  body { background:var(--bg); color:var(--ink); padding:1.25rem; }
+  header { max-width:1180px; margin:0 auto 1.25rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; }
+  h1 { font-size:1.35rem; } h1 span { color:var(--accent); }
+  .stats { display:flex; gap:.75rem; flex-wrap:wrap; }
+  .stat { background:var(--card); border:1px solid var(--border); padding:.55rem .9rem; border-radius:10px; font-size:.85rem; }
+  .stat b { display:block; font-size:1rem; color:var(--accent); }
+  .grid { max-width:1180px; margin:0 auto; display:grid; grid-template-columns:1.6fr 1fr; gap:1.25rem; }
+  @media(max-width:860px){ .grid{ grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:1.1rem; }
+  .toolbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.6rem; margin-top:.6rem; }
+  .cats { display:flex; gap:.35rem; flex-wrap:wrap; }
+  .cat-btn { background:#f5f5f4; color:var(--ink); padding:.35rem .7rem; border-radius:99px; font-size:.78rem; }
+  .cat-btn.on { background:var(--accent); color:#fff; }
+  .search-inp { max-width:210px; margin:0; padding:.4rem .65rem; font-size:.82rem; }
+  .menu-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(175px,1fr)); gap:.75rem; margin-top:.85rem; }
+  .m-card { border:1px solid var(--border); border-radius:10px; padding:.85rem; display:flex; flex-direction:column; justify-content:space-between; gap:.5rem; }
+  .m-card.low { border-color:#fca5a5; background:#fef2f2; }
+  .badge { font-size:.7rem; padding:2px 7px; border-radius:99px; background:#f5f5f4; color:var(--muted); width:fit-content; }
+  .badge.warn { background:#fee2e2; color:var(--danger); font-weight:600; }
+  .price { font-weight:700; color:var(--accent); }
+  button { cursor:pointer; border:0; border-radius:8px; padding:.5rem .75rem; font-weight:600; font-size:.82rem; }
+  .btn-add { background:var(--ink); color:#fff; width:100%; }
+  .btn-add:disabled { opacity:.4; cursor:not-allowed; }
+  .btn-restock { background:#fef3c7; color:var(--accent); font-size:.72rem; padding:.3rem .5rem; }
+  .cart-item { display:flex; justify-content:space-between; align-items:center; padding:.55rem 0; border-bottom:1px solid var(--border); font-size:.88rem; }
+  .qty-box { display:flex; align-items:center; gap:.4rem; }
+  .qty-box button { padding:.2rem .55rem; background:#f5f5f4; }
+  input, select { width:100%; padding:.55rem; border:1px solid var(--border); border-radius:8px; margin-top:.3rem; font-size:.88rem; }
+  .row { display:flex; justify-content:space-between; font-size:.88rem; margin:.35rem 0; }
+  .row.total { font-size:1.05rem; font-weight:700; border-top:1px dashed var(--border); padding-top:.5rem; }
+  .btn-pay { background:var(--accent); color:#fff; width:100%; padding:.75rem; font-size:.95rem; margin-top:.75rem; }
+  .order-item { font-size:.82rem; padding:.6rem 0; border-bottom:1px solid var(--border); cursor:pointer; }
+  .order-item:hover { background:#fafaf9; }
+  /* Receipt Modal */
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; place-items:center; padding:1rem; z-index:50; }
+  .modal.on { display:grid; }
+  .receipt { background:#fff; width:100%; max-width:340px; border-radius:12px; padding:1.25rem; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.82rem; }
+  .receipt h3 { text-align:center; font-size:1rem; margin-bottom:.25rem; }
+  .receipt hr { border:0; border-top:1px dashed #ccc; margin:.65rem 0; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>BrewCore <span>POS</span></h1><small style="color:var(--muted)">Coffee Shop Cashier &amp; Real-Time Stock Management</small></div>
+  <div class="stats">
+    <div class="stat">Omzet Hari Ini<b id="stat-rev">Rp 0</b></div>
+    <div class="stat">Total Transaksi<b id="stat-tx">0</b></div>
+  </div>
+</header>
+
+<div class="grid">
+  <div>
+    <div class="panel">
+      <strong>Daftar Menu &amp; Stok</strong>
+      <div class="toolbar">
+        <div class="cats" id="cat-bar"></div>
+        <input class="search-inp" id="search-box" placeholder="Cari menu..." oninput="renderMenus()">
+      </div>
+      <div class="menu-grid" id="menu-list"></div>
+    </div>
+    <div class="panel" style="margin-top:1rem">
+      <strong>Riwayat Transaksi Terakhir</strong> <small style="color:var(--muted)">(klik untuk lihat struk)</small>
+      <div id="order-list" style="margin-top:.5rem"></div>
+    </div>
+  </div>
+
+  <div class="panel" style="height:fit-content">
+    <strong>Keranjang Pesanan</strong>
+    <div id="cart-list" style="margin:.6rem 0"></div>
+
+    <div style="margin:.6rem 0">
+      <label style="font-size:.8rem;color:var(--muted)">Nama Pelanggan / Meja</label>
+      <input id="cust-name" placeholder="Contoh: Meja 04 / Andi">
+    </div>
+    <div style="margin:.6rem 0">
+      <label style="font-size:.8rem;color:var(--muted)">Metode Pembayaran</label>
+      <select id="pay-method" onchange="toggleCash()">
+        <option value="QRIS">QRIS / E-Wallet</option>
+        <option value="Cash">Tunai (Cash)</option>
+      </select>
+    </div>
+    <div id="cash-box" style="display:none;margin:.6rem 0">
+      <label style="font-size:.8rem;color:var(--muted)">Uang Diterima (Rp)</label>
+      <input id="cash-paid" type="number" placeholder="50000" oninput="renderCart()">
+    </div>
+
+    <div class="row"><span>Subtotal</span><span id="sub-txt">Rp 0</span></div>
+    <div class="row"><span>Pajak (10%)</span><span id="tax-txt">Rp 0</span></div>
+    <div class="row total"><span>Total Bayar</span><span id="tot-txt">Rp 0</span></div>
+    <div class="row" id="chg-row" style="display:none;color:var(--ok);font-weight:600"><span>Kembalian</span><span id="chg-txt">Rp 0</span></div>
+    <button class="btn-pay" onclick="checkout()">Proses Pembayaran</button>
+  </div>
+</div>
+
+<div class="modal" id="receipt-modal" onclick="if(event.target===this)this.classList.remove('on')">
+  <div class="receipt" id="receipt-body"></div>
+</div>
+
+<script>
+let state = { menus: [], orders: [] };
+let cart = [];
+let activeCat = 'All';
+const rp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+
+async function loadState() {
+  const res = await fetch('/api/state');
+  state = await res.json();
+  renderCategories();
+  renderMenus();
+  renderCart();
+  renderOrders();
+}
+
+function renderCategories() {
+  const cats = ['All', ...new Set(state.menus.map(m => m.category))];
+  document.getElementById('cat-bar').innerHTML = cats.map(c =>
+    `<button class="cat-btn ${activeCat === c ? 'on' : ''}" onclick="activeCat='${c}';renderCategories();renderMenus()">${c}</button>`
+  ).join('');
+}
+
+function renderMenus() {
+  const q = document.getElementById('search-box').value.toLowerCase();
+  const filtered = state.menus.filter(m =>
+    (activeCat === 'All' || m.category === activeCat) && m.name.toLowerCase().includes(q)
+  );
+  document.getElementById('menu-list').innerHTML = filtered.map(m => {
+    const low = m.stock <= 5;
+    return `<div class="m-card ${low ? 'low' : ''}">
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
+          <span class="badge">${m.category}</span>
+          <span class="badge ${low ? 'warn' : ''}">Stok: ${m.stock}</span>
+        </div>
+        <div style="font-weight:700;margin:.45rem 0 .2rem">${m.name}</div>
+        <div class="price">${rp(m.price)}</div>
+      </div>
+      <div style="display:flex;gap:4px;margin-top:.4rem">
+        <button class="btn-add" ${m.stock === 0 ? 'disabled' : ''} onclick="addToCart(${m.id})">${m.stock === 0 ? 'Habis' : '+ Tambah'}</button>
+        ${low ? `<button class="btn-restock" onclick="restock(${m.id})" title="Tambah 10 stok">+10</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function addToCart(id) {
+  const menu = state.menus.find(m => m.id === id);
+  const existing = cart.find(c => c.id === id);
+  const currentQty = existing ? existing.qty : 0;
+  if (currentQty + 1 > menu.stock) return alert('Melebihi stok tersedia!');
+  if (existing) existing.qty++;
+  else cart.push({ id: menu.id, name: menu.name, price: menu.price, qty: 1 });
+  renderCart();
+}
+
+function updateQty(id, delta) {
+  const idx = cart.findIndex(c => c.id === id);
+  if (idx === -1) return;
+  const menu = state.menus.find(m => m.id === id);
+  const next = cart[idx].qty + delta;
+  if (next <= 0) cart.splice(idx, 1);
+  else if (next <= menu.stock) cart[idx].qty = next;
+  renderCart();
+}
+
+function toggleCash() {
+  const isCash = document.getElementById('pay-method').value === 'Cash';
+  document.getElementById('cash-box').style.display = isCash ? 'block' : 'none';
+  document.getElementById('chg-row').style.display = isCash ? 'flex' : 'none';
+  renderCart();
+}
+
+function renderCart() {
+  const el = document.getElementById('cart-list');
+  if (!cart.length) {
+    el.innerHTML = '<div style="color:var(--muted);font-size:.85rem;padding:.75rem 0">Belum ada item dipilih.</div>';
+  } else {
+    el.innerHTML = cart.map(c => `<div class="cart-item">
+      <div><b>${c.name}</b><div style="color:var(--muted);font-size:.78rem">${rp(c.price)} x ${c.qty}</div></div>
+      <div class="qty-box">
+        <button onclick="updateQty(${c.id},-1)">-</button>
+        <span>${c.qty}</span>
+        <button onclick="updateQty(${c.id},1)">+</button>
+      </div>
+    </div>`).join('');
+  }
+  const sub = cart.reduce((s, c) => s + c.price * c.qty, 0);
+  const tax = Math.round(sub * 0.1);
+  const tot = sub + tax;
+  document.getElementById('sub-txt').textContent = rp(sub);
+  document.getElementById('tax-txt').textContent = rp(tax);
+  document.getElementById('tot-txt').textContent = rp(tot);
+  const cash = Number(document.getElementById('cash-paid').value || 0);
+  document.getElementById('chg-txt').textContent = rp(Math.max(0, cash - tot));
+}
+
+function renderOrders() {
+  const rev = state.orders.reduce((s, o) => s + o.total, 0);
+  document.getElementById('stat-rev').textContent = rp(rev);
+  document.getElementById('stat-tx').textContent = state.orders.length;
+  document.getElementById('order-list').innerHTML = state.orders.length
+    ? state.orders.slice(0, 6).map((o, idx) => `<div class="order-item" onclick='showReceipt(state.orders[${idx}])'>
+        <div style="display:flex;justify-content:space-between"><b>${o.id} · ${o.customerName}</b><b>${rp(o.total)} (${o.paymentMethod})</b></div>
+        <div style="color:var(--muted)">${o.items.map(i => `${i.name} (${i.qty}x)`).join(', ')}</div>
+      </div>`).join('')
+    : '<div style="color:var(--muted);font-size:.84rem">Belum ada transaksi.</div>';
+}
+
+function showReceipt(o) {
+  document.getElementById('receipt-body').innerHTML = `
+    <h3>BREWCORE POS</h3>
+    <div style="text-align:center;color:#666;font-size:.75rem">${o.id} · ${new Date(o.createdAt).toLocaleString('id-ID')}</div>
+    <div style="text-align:center;color:#666;font-size:.75rem">Pelanggan: ${o.customerName}</div>
+    <hr>
+    ${o.items.map(i => `<div class="row"><span>${i.name} x${i.qty}</span><span>${rp(i.price * i.qty)}</span></div>`).join('')}
+    <hr>
+    <div class="row"><span>Subtotal</span><span>${rp(o.subtotal)}</span></div>
+    <div class="row"><span>Pajak (10%)</span><span>${rp(o.tax)}</span></div>
+    <div class="row total"><span>TOTAL (${o.paymentMethod})</span><span>${rp(o.total)}</span></div>
+    ${o.paymentMethod === 'Cash' ? `<div class="row"><span>Tunai</span><span>${rp(o.cashPaid)}</span></div><div class="row"><span>Kembalian</span><span>${rp(o.change)}</span></div>` : ''}
+    <button class="btn-add" style="margin-top:1rem" onclick="document.getElementById('receipt-modal').classList.remove('on')">Tutup Struk</button>
+  `;
+  document.getElementById('receipt-modal').classList.add('on');
+}
+
+async function checkout() {
+  if (!cart.length) return alert('Pilih menu terlebih dahulu.');
+  const res = await fetch('/api/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      items: cart,
+      paymentMethod: document.getElementById('pay-method').value,
+      cashPaid: document.getElementById('cash-paid').value,
+      customerName: document.getElementById('cust-name').value
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error);
+  cart = [];
+  document.getElementById('cust-name').value = '';
+  document.getElementById('cash-paid').value = '';
+  await loadState();
+  showReceipt(data);
+}
+
+async function restock(id) {
+  await fetch(`/api/menus/${id}/restock`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ qty: 10 }) });
+  loadState();
+}
+
+loadState();
+</script>
+</body>
+</html>
