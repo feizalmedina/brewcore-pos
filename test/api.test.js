@@ -59,4 +59,28 @@ test('BrewCore POS — Alur Transaksi & Atomic Stock Validation', async (t) => {
     const state = await (await fetch(`${baseUrl}/api/state`)).json();
     assert.equal(state.menus.find(m => m.id === 1).stock, 23);
   });
+
+  await t.test('3. Menolak pembayaran tunai jika uang kurang dari total bayar', async () => {
+    const res = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        paymentMethod: 'Cash',
+        cashPaid: 10000,
+        items: [{ id: 2, qty: 1 }] // Americano 22.000 + pajak 2.200 = 24.200
+      })
+    });
+    assert.equal(res.status, 400);
+  });
+
+  await t.test('4. Endpoint restock menambah stok menu dengan akurat', async () => {
+    const res = await fetch(`${baseUrl}/api/menus/6/restock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ qty: 10 })
+    });
+    const updated = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(updated.stock, 14); // Stok awal 4 + 10 = 14
+  });
 });

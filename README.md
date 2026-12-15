@@ -1,5 +1,7 @@
 # BrewCore POS — Coffee Shop Cashier & Inventory System
 
+![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat&logo=nodedotjs&logoColor=white) ![Express](https://img.shields.io/badge/Express.js-4.x-000000?style=flat&logo=express&logoColor=white) ![Tests](https://img.shields.io/badge/Tests-4%20Passing-15803d?style=flat)
+
 Sistem Point of Sale (POS) dan manajemen stok berbasis web yang dirancang dengan pendekatan **atomic transaction validation**, **factory pattern**, dan **automated integration testing**.
 
 ## Fitur Utama

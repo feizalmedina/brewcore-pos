@@ -226,7 +226,10 @@ function showReceipt(o) {
     <div class="row"><span>Pajak (10%)</span><span>${rp(o.tax)}</span></div>
     <div class="row total"><span>TOTAL (${o.paymentMethod})</span><span>${rp(o.total)}</span></div>
     ${o.paymentMethod === 'Cash' ? `<div class="row"><span>Tunai</span><span>${rp(o.cashPaid)}</span></div><div class="row"><span>Kembalian</span><span>${rp(o.change)}</span></div>` : ''}
-    <button class="btn-add" style="margin-top:1rem" onclick="document.getElementById('receipt-modal').classList.remove('on')">Tutup Struk</button>
+    <div style="display:flex;gap:.5rem;margin-top:1rem">
+      <button class="btn-restock" style="flex:1;padding:.55rem" onclick="window.print()">Cetak Struk</button>
+      <button class="btn-add" style="flex:1" onclick="document.getElementById('receipt-modal').classList.remove('on')">Tutup</button>
+    </div>
   `;
   document.getElementById('receipt-modal').classList.add('on');
 }
